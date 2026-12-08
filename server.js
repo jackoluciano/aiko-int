@@ -1,5 +1,7 @@
 const express = require('express');
 const app = express();
+// tunnel hanya meneruskan path /api/*, jadi buang prefix /api
+app.use((req, res, next) => { if (req.url.startsWith('/api/')) req.url = req.url.slice(4); next(); });
 const CORE = process.env.CORE_URL || 'https://aiko.stei.site/api';
 const MOCK = process.env.MOCK === 'true';
 const cache = new Map();
