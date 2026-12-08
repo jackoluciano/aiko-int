@@ -1,0 +1,9 @@
+name: aiko-int
+services:
+  aiko-int:
+    build: .
+    env_file: .env
+    restart: unless-stopped
+    mem_limit: 128m
+    cpus: 0.5
+    ports: ["127.0.0.1:3000:3000"]
