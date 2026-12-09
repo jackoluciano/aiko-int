@@ -100,6 +100,73 @@ app.get('/int/quiz-cards', auth, async (req, res) => {
   });
 });
 
+// ---------- Pilihan makanan untuk Jeru: produk dari kita, penilaian dari CekJajan ----------
+// Nilai gizi per sajian adalah perkiraan dari label kemasan umum.
+// Bergizi atau tidak ditentukan dari Nutri-Level CekJajan (A/B = bergizi, C/D = batasi).
+const MAKANAN = [
+  { id: 'air', name: 'Air mineral', takaran: 600, satuan: 'ml', gula: 0, natrium: 0, lemak: 0 },
+  { id: 'brokoli', name: 'Brokoli kukus', takaran: 100, satuan: 'g', gula: 1.7, natrium: 30, lemak: 0.4 },
+  { id: 'yoghurt', name: 'Yoghurt plain', takaran: 100, satuan: 'g', gula: 4, natrium: 50, lemak: 3 },
+  { id: 'kentang', name: 'Kentang rebus', takaran: 150, satuan: 'g', gula: 1.2, natrium: 8, lemak: 0.2 },
+  { id: 'sayur', name: 'Sayur bening', takaran: 150, satuan: 'g', gula: 2, natrium: 300, lemak: 1 },
+  { id: 'nasi', name: 'Nasi putih', takaran: 100, satuan: 'g', gula: 0.1, natrium: 1, lemak: 0.3 },
+  { id: 'ikan', name: 'Ikan kukus', takaran: 100, satuan: 'g', gula: 0, natrium: 60, lemak: 1.2 },
+  { id: 'jagung', name: 'Jagung rebus', takaran: 100, satuan: 'g', gula: 3.2, natrium: 15, lemak: 1.2 },
+  { id: 'soda', name: 'Minuman soda', takaran: 330, satuan: 'ml', gula: 35, natrium: 15, lemak: 0 },
+  { id: 'keripik', name: 'Keripik kentang', takaran: 30, satuan: 'g', gula: 0.5, natrium: 170, lemak: 10 },
+  { id: 'biskuit', name: 'Biskuit cokelat', takaran: 30, satuan: 'g', gula: 10, natrium: 90, lemak: 7 },
+  { id: 'permen', name: 'Permen', takaran: 20, satuan: 'g', gula: 15, natrium: 0, lemak: 0 },
+  { id: 'mi', name: 'Mi instan goreng', takaran: 85, satuan: 'g', gula: 7, natrium: 1000, lemak: 17 },
+  { id: 'donat', name: 'Donat gula', takaran: 60, satuan: 'g', gula: 12, natrium: 180, lemak: 12 },
+  { id: 'eskrim', name: 'Es krim cokelat', takaran: 60, satuan: 'g', gula: 14, natrium: 40, lemak: 6 },
+  { id: 'sosis', name: 'Sosis goreng', takaran: 50, satuan: 'g', gula: 1, natrium: 500, lemak: 12 },
+];
+
+// Perkiraan kasar untuk mode mock saja (per 100 g/ml); data asli selalu dari CekJajan.
+const mockLevel = (m) => {
+  const k = 100 / m.takaran;
+  const g = m.gula * k, n = m.natrium * k, l = m.lemak * k;
+  if (g > 10 || l > 8 || n > 600) return 'D';
+  if (g > 5 || l > 3 || n > 300) return 'C';
+  if (g > 1 || l > 1.5 || n > 120) return 'B';
+  return 'A';
+};
+const mockFood = (m) => {
+  const lv = mockLevel(m);
+  return {
+    ggl_per_sajian: { gula_g: m.gula, garam_g: +(m.natrium * 2.5 / 1000).toFixed(3), lemak_g: m.lemak },
+    nutri_level: lv,
+    penanda: { label: lv === 'D' ? 'Batasi' : lv === 'C' ? 'Hati-hati' : 'Aman' },
+  };
+};
+
+app.get('/int/food-choices', auth, async (req, res) => {
+  const results = await Promise.all(MAKANAN.map(async (m) => {
+    const qs = new URLSearchParams({
+      takaran_saji: m.takaran, satuan_takaran: m.satuan,
+      gula_g: m.gula, natrium_mg: m.natrium, lemak_g: m.lemak,
+    });
+    const r = await getPartner('cekjajan', `${CJ}/assessments/quick?${qs}`, MOCK_CJ, mockFood(m));
+    const a = r.data && r.data.nutri_level ? r.data : null;
+    return { m, a, source: r.source };
+  }));
+  const items = results.filter((x) => x.a).map(({ m, a, source }) => ({
+    id: m.id,
+    name: m.name,
+    nutri_level: a.nutri_level,
+    label: (a.penanda && a.penanda.label) || null,
+    healthy: a.nutri_level === 'A' || a.nutri_level === 'B',
+    gula_g: a.ggl_per_sajian ? a.ggl_per_sajian.gula_g : m.gula,
+    garam_g: a.ggl_per_sajian ? a.ggl_per_sajian.garam_g : null,
+    lemak_g: a.ggl_per_sajian ? a.ggl_per_sajian.lemak_g : m.lemak,
+    source,
+  }));
+  if (items.length < 3) {
+    return res.json({ partial: true, items: [], message: 'Layanan penilai jajanan sedang tidak tersedia.' });
+  }
+  res.json({ partial: items.length < MAKANAN.length, credit: 'Nilai gizi dinilai oleh CekJajan', items });
+});
+
 // ---------- Bacaan pendamping orang tua dari JejakTumbuh ----------
 const MOCK_ARTICLES = { items: [{
   id: 'mock1', title: 'Contoh artikel (mock)', summary: 'Ringkasan contoh.',

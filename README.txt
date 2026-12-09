@@ -23,6 +23,9 @@ STB hanya menjalankan microservice inti; layanan ini tidak berjalan di STB.
       -> kartu soal "minuman dengan gula paling sedikit" + Nutri-Level dari CekJajan
   GET /api/int/reading?topic=gizi&limit=3
       -> daftar artikel JejakTumbuh (judul, ringkasan 200 karakter, kategori)
+  GET /api/int/food-choices
+      -> daftar makanan dengan Nutri-Level dari CekJajan (healthy: true untuk A/B),
+         dipakai mini-game "Beri makan Jeru" di aplikasi
 Respons selalu HTTP 200 dengan "partial": true bila mitra tidak tersedia.
 
 4. KESEPAKATAN DENGAN MITRA
