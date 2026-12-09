@@ -101,36 +101,53 @@ app.get('/int/quiz-cards', auth, async (req, res) => {
 });
 
 // ---------- Bacaan pendamping orang tua dari JejakTumbuh ----------
-const MOCK_ARTICLES = { items: [
-  { title: 'Contoh artikel (mock)', content: 'Ringkasan artikel contoh untuk pengujian.', category: 'gizi' },
-] };
+const MOCK_ARTICLES = { items: [{
+  id: 'mock1', title: 'Contoh artikel (mock)', summary: 'Ringkasan contoh.',
+  content: 'Isi lengkap artikel contoh untuk pengujian.', category: 'gizi',
+  source: 'Contoh sumber, https://example.org',
+}] };
+const LABEL = { gizi: 'Gizi', gigi: 'Kesehatan Gigi', tumbuh_kembang: 'Tumbuh Kembang' };
 const pick = (o, ...keys) => { for (const k of keys) if (o && o[k]) return o[k]; return null; };
-const brief = (s, n = 200) => {
-  if (!s) return null;
-  const t = String(s).replace(/\s+/g, ' ').trim();
-  return t.length > n ? t.slice(0, n).trimEnd() + '…' : t;
-};
+const clean = (s) => (s ? String(s).trim() : null);
+const firstUrl = (s) => { const m = String(s || '').match(/https?:\/\/[^\s;,)]+/); return m ? m[0] : null; };
+// "WHO, Judul (2015), https://...; Permenkes ..., https://..." -> [{text, url}, ...]
+const parseRefs = (s) => String(s || '').split(';').map((x) => x.trim()).filter(Boolean)
+  .map((x) => ({ text: x.replace(/,?\s*https?:\/\/\S+/, '').trim() || x, url: firstUrl(x) }));
 
 app.get('/int/reading', auth, async (req, res) => {
-  const topic = String(req.query.topic || '').toLowerCase();
+  const topic = String(req.query.topic || '').toLowerCase().trim();
   const limit = Math.min(Number(req.query.limit) || 3, 10);
   const r = await getPartner('jejaktumbuh', `${JT}/articles`, MOCK_JT, MOCK_ARTICLES);
   const raw = r.data;
   const list = Array.isArray(raw) ? raw : (raw && (raw.items || raw.data || raw.articles)) || [];
-  const all = list.map((a) => ({
-    title: pick(a, 'title', 'judul', 'name'),
-    summary: brief(pick(a, 'summary', 'ringkasan', 'excerpt', 'content', 'description')),
-    category: pick(a, 'category', 'kategori', 'topic'),
-    url: pick(a, 'url', 'link', 'source_url'),
-    source: 'JejakTumbuh',
-    _text: `${pick(a, 'title', 'judul', 'name') || ''} ${a.content || ''} ${a.category || ''}`.toLowerCase(),
-  })).filter((a) => a.title);
-  const matched = topic ? all.filter((a) => a._text.includes(topic)) : all;
-  const articles = (matched.length ? matched : all).slice(0, limit).map(({ _text, ...rest }) => rest);
+  const all = list.map((a) => {
+    const cat = pick(a, 'category', 'kategori', 'topic');
+    const refs = parseRefs(pick(a, 'source', 'sumber'));
+    const content = clean(pick(a, 'content', 'isi', 'description'));
+    return {
+      id: pick(a, 'id'),
+      title: clean(pick(a, 'title', 'judul', 'name')),
+      summary: clean(pick(a, 'summary', 'ringkasan', 'excerpt')) || (content ? content.slice(0, 200) + '…' : null),
+      content,
+      category: cat,
+      category_label: LABEL[cat] || cat,
+      references: refs,
+      url: pick(a, 'url', 'link', 'source_url') || (refs[0] && refs[0].url) || null,
+      updated: pick(a, 'updated', 'created'),
+      source: 'JejakTumbuh',
+    };
+  }).filter((a) => a.title);
+  const byCat = topic ? all.filter((a) => String(a.category || '').toLowerCase() === topic) : all;
+  const byText = topic
+    ? all.filter((a) => `${a.title} ${a.summary || ''} ${a.content || ''}`.toLowerCase().includes(topic))
+    : all;
+  const matched = byCat.length ? byCat : byText;
+  const articles = (matched.length ? matched : all).slice(0, limit);
   res.json({
     partial: !all.length,
     source: r.source,
     matched: matched.length > 0,
+    categories: [...new Set(all.map((a) => a.category).filter(Boolean))],
     credit: 'Artikel dari JejakTumbuh',
     articles,
   });
