@@ -220,4 +220,4 @@ app.get('/int/reading', auth, async (req, res) => {
   });
 });
 
-app.listen(3000, () => console.log('aiko-int on :3000'));
+app.listen(Number(process.env.PORT) || 3000, () => console.log('aiko-int up'));
